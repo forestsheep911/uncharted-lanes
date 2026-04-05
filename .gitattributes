@@ -1,0 +1,7 @@
+* text=auto
+
+# Keep source and docs normalized in the repo
+*.rs text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.json text eol=lf

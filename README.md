@@ -1,0 +1,143 @@
+# 星际舰长 CLI 原型
+
+一个用 Rust 编写的本地单机命令行游戏原型。  
+当前版本聚焦于最小可玩闭环：
+
+- 新游戏与存档
+- 任务接取与完成
+- 离线挂机与登录结算
+- 飞船升级、招募与换船
+- 主动挑战
+- 势力声望与成长反馈
+- 首单保护与上下文推荐
+
+## 运行方式
+
+需要本机安装 Rust。
+
+```powershell
+cargo run
+```
+
+程序启动后会进入 REPL。输入：
+
+- `guide` 查看推荐上手流程
+- `help` 查看完整命令
+
+## 推荐试玩路径
+
+第一次试玩建议按这个顺序：
+
+1. `guide`
+2. `next`
+3. `missions`
+4. `accept <id>`
+5. `next`
+6. `complete <id>`
+7. `status`
+8. `train` 或 `upgrade`
+9. `research propulsion`
+10. `challenge pirate 1 2 1`
+11. `challenge smuggle 2 1 2`
+12. `plan trade 2h`
+13. `exit`
+
+重新启动后，如果上次设置了挂机计划，会自动进行离线结算。
+
+## 当前命令
+
+```text
+help / ?                  查看帮助
+guide                     查看新手引导
+next                      查看当前局面下推荐做什么
+status                    查看当前状态
+missions                  查看可接任务
+crew                      查看船员详情
+talk <名字|all>           与船员对话
+recruits [refresh]        查看或刷新人才线索
+visit <id|all>            拜访候选人才
+recruit <id>              招募候选人才
+contracts [refresh]       查看或刷新势力委托
+research [方向]           查看或投入舰队研发
+report week               查看最近 7 天经营周报
+report faction            查看当前势力关系简报
+loadout [type]            查看或切换出航配置
+log                       查看已接取和已完成任务
+accept <id>               接受任务
+complete <id>             完成任务并结算
+plan <trade|patrol|salvage|training> <2h|4h|6h>
+plan clear                取消挂机计划
+shop                      查看商店
+repair                    维修飞船
+upgrade                   升级飞船
+train                     训练船员
+buy <crew|ship|fuel|supplies> 购买项目
+challenge pirate 1 2 1    清剿海盗挑战
+challenge smuggle 2 1 2   黑市走私挑战
+new                       重新开始新游戏并覆盖当前存档
+save                      手动保存
+exit                      保存并退出
+```
+
+补充说明：
+
+- 支持少量常见别名，例如 `q -> exit`、`mission -> missions`、`contract -> contracts`、`rep -> report`
+- 如果命令拼错，程序会尽量给出最接近的命令建议
+
+## 存档说明
+
+- 主存档文件：`savegame.json`
+- 备份文件：`savegame.json.bak`
+- 临时文件：`savegame.json.tmp`
+
+当前存档策略：
+
+- 正常保存时先写临时文件，再替换主存档
+- 第二次及之后保存会保留一份 `.bak` 备份
+- 如果主存档损坏，程序会自动尝试从备份恢复
+
+## 当前试玩目标
+
+当前版本已经覆盖下面这些可试玩内容：
+
+- 至少 3 类任务
+- 至少 3 个势力声望变化
+- 1 条飞船升级线
+- 2 个主动挑战玩法
+- 基础挂机与离线结算
+- 船员训练与技能成长
+- 船员对话
+- 候选人才拜访与招募
+- 轻量势力委托
+- 轻量舰队研发
+- 最近 7 天经营周报
+- 势力关系简报
+- 轻量燃料与补给管理
+- 轻量出航配置决策
+
+## 当前边界
+
+当前版本还不是完整游戏，以下内容尚未实现：
+
+- 复杂战斗系统
+- 多舰队系统
+- 图形界面或 TUI
+- 联网、多人、服务器
+- 大量剧情与地图扩展
+
+## 验证
+
+运行测试：
+
+```powershell
+cargo test
+```
+
+当前测试覆盖：
+
+- 命令核心逻辑
+- 任务板成长
+- 挂机计划取消
+- 主动挑战最佳路径
+- 任务与事件文本变化
+- 存档备份与损坏恢复

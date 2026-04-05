@@ -1,0 +1,13 @@
+/target/
+**/*.rs.bk
+
+# Local saves and scratch data
+savegame.json
+savegame.json.bak
+savegame.json.tmp
+
+# Editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
