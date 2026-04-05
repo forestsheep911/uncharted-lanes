@@ -54,10 +54,9 @@ pub fn contract_bonus_for_mission<'a>(
     state: &'a GameState,
     mission: &Mission,
 ) -> Option<&'a FactionContract> {
-    state
-        .contracts
-        .iter()
-        .find(|contract| contract.faction == mission.faction && contract.preferred_kind == mission.kind)
+    state.contracts.iter().find(|contract| {
+        contract.faction == mission.faction && contract.preferred_kind == mission.kind
+    })
 }
 
 fn generate_contract(faction: Faction) -> FactionContract {

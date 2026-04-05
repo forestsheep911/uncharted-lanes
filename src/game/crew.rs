@@ -32,7 +32,10 @@ pub fn recruits_text(state: &GameState) -> String {
     if state.recruits.is_empty() {
         lines.push("当前没有可接触的人才，输入 `recruits refresh` 刷新名单。".to_string());
     } else {
-        lines.push("输入 `visit <id>` 了解背景，输入 `visit all` 浏览全部，输入 `recruit <id>` 尝试招募。".to_string());
+        lines.push(
+            "输入 `visit <id>` 了解背景，输入 `visit all` 浏览全部，输入 `recruit <id>` 尝试招募。"
+                .to_string(),
+        );
     }
     lines.join("\n")
 }
@@ -53,7 +56,11 @@ pub fn visit_recruit(state: &GameState, target: &str) -> Result<String> {
     }
 
     let recruit_id = target.parse::<u32>()?;
-    let Some(candidate) = state.recruits.iter().find(|candidate| candidate.id == recruit_id) else {
+    let Some(candidate) = state
+        .recruits
+        .iter()
+        .find(|candidate| candidate.id == recruit_id)
+    else {
         bail!("找不到人才 #{recruit_id}");
     };
 

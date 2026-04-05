@@ -108,7 +108,10 @@ pub fn faction_report_text(state: &GameState) -> String {
             .filter(|change| change.faction == faction)
             .map(|change| change.delta)
             .sum();
-        let contract = state.contracts.iter().find(|contract| contract.faction == faction);
+        let contract = state
+            .contracts
+            .iter()
+            .find(|contract| contract.faction == faction);
         let contract_text = match contract {
             Some(contract) => format!(
                 "当前委托：{}，额外 {} cr / +{} 声望",

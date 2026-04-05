@@ -11,12 +11,29 @@
 - 势力声望与成长反馈
 - 首单保护与上下文推荐
 
+## 协作与结构
+
+如果你要继续扩展这个项目，尤其是在多人并行修改的情况下，先看一眼 [ARCHITECTURE.md](C:/Users/fores/dev/games/mud-space-captain/ARCHITECTURE.md)。
+
+里面说明了：
+
+- 当前模块划分
+- 各层职责边界
+- 新功能应该落在哪个文件或模块
+- 如何尽量减少多人同时改动时的合并摩擦
+
 ## 运行方式
 
 需要本机安装 Rust。
 
 ```powershell
 cargo run
+```
+
+如果你在 Windows 上遇到 `cargo run` 因 `rustup/cargo` 代理入口损坏而无法启动，可以改用仓库附带的 PowerShell 应急脚本：
+
+```powershell
+.\run.ps1
 ```
 
 程序启动后会进入 REPL。输入：
@@ -33,13 +50,13 @@ cargo run
 3. `missions`
 4. `accept <id>`
 5. `next`
-6. `complete <id>`
+6. 等待任务自动结算
 7. `status`
 8. `train` 或 `upgrade`
 9. `research propulsion`
 10. `challenge pirate 1 2 1`
 11. `challenge smuggle 2 1 2`
-12. `plan trade 2h`
+12. `plan trade`
 13. `exit`
 
 重新启动后，如果上次设置了挂机计划，会自动进行离线结算。
@@ -64,9 +81,9 @@ report faction            查看当前势力关系简报
 loadout [type]            查看或切换出航配置
 log                       查看已接取和已完成任务
 accept <id>               接受任务
-complete <id>             完成任务并结算
-plan <trade|patrol|salvage|training> <2h|4h|6h>
-plan clear                取消挂机计划
+complete <id>             兼容旧存档；新任务会自动结算
+plan <trade|patrol|salvage|training|oddjob|patch|refuel|resupply>
+plan clear                停止后台工作
 shop                      查看商店
 repair                    维修飞船
 upgrade                   升级飞船
@@ -76,6 +93,7 @@ challenge pirate 1 2 1    清剿海盗挑战
 challenge smuggle 2 1 2   黑市走私挑战
 new                       重新开始新游戏并覆盖当前存档
 save                      手动保存
+restart                   保存并重启当前游戏进程
 exit                      保存并退出
 ```
 
@@ -83,6 +101,8 @@ exit                      保存并退出
 
 - 支持少量常见别名，例如 `q -> exit`、`mission -> missions`、`contract -> contracts`、`rep -> report`
 - 如果命令拼错，程序会尽量给出最接近的命令建议
+- 为避免数值卡死，资金/船体/燃料/补给都可通过低效率后台工种恢复：`plan oddjob` / `plan patch` / `plan refuel` / `plan resupply`
+- 燃料和补给现在受储备上限限制；上限会随飞船档位和对应研发提升
 
 ## 存档说明
 
