@@ -4,12 +4,14 @@ use anyhow::Result;
 use time::OffsetDateTime;
 
 use crate::game::{
-    accept_mission, buy_item, clear_plan, complete_mission, contracts_view_text, crew_text,
-    dev_panel_text, faction_report_text, help_text, loadout_text, mission_log_text, missions_text,
+    accept_mission, assign_battle_crew, buy_item, clear_dev_battle, clear_plan, combat_text,
+    complete_mission, configure_sortie, contracts_view_text, crew_text, dev_panel_text,
+    faction_report_text, fit_text, help_text, loadout_text, mission_log_text, missions_text,
     new_game, next_step_text, play_challenge, recruit_candidate, recruits_text,
-    refresh_contract_board, refresh_recruits, repair_ship, research_text, set_loadout, set_plan,
-    set_time_scale, shop_text, status_text, talk_text, tick_time, train_crew, upgrade_research,
-    upgrade_ship, visit_recruit, weekly_report_text,
+    refresh_contract_board, refresh_recruits, repair_ship, research_text, resolve_battle_command,
+    set_battle_fit, set_loadout, set_plan, set_time_scale, shop_text, sortie_text,
+    start_dev_battle, start_pirate_battle, status_text, talk_text, tick_time, train_crew,
+    upgrade_research, upgrade_ship, visit_recruit, weekly_report_text,
 };
 use crate::model::GameState;
 use crate::storage::save_game;
@@ -20,8 +22,13 @@ const KNOWN_COMMANDS: &[&str] = &[
     "next",
     "status",
     "dev",
+    "combat",
+    "fit",
+    "assign",
+    "retreat",
     "missions",
     "crew",
+    "sortie",
     "talk",
     "recruits",
     "visit",
@@ -71,11 +78,49 @@ pub(crate) fn handle_command(
     let args: Vec<&str> = parts.collect();
     let command = canonical_command(raw_command);
 
+    if state.active_battle.is_some()
+        && !matches!(
+            command,
+            "help" | "combat" | "retreat" | "save" | "restart" | "exit"
+        )
+    {
+        return Ok(CommandFlow::Continue(Err(anyhow::anyhow!(
+            "战斗中无法执行普通命令。当前战斗会自动演算，只保留 `retreat` 作为止损。"
+        ))));
+    }
+
     let output = match command {
         "help" | "?" => Ok(help_text()),
         "guide" => Ok(crate::game::quickstart_text()),
         "next" => Ok(next_step_text(state)),
-        "dev" => Ok(dev_panel_text(state)),
+        "dev" => {
+            if args.is_empty() {
+                Ok(dev_panel_text(state))
+            } else if !state.dev_mode {
+                Err(anyhow::anyhow!("当前不是开发模式，`dev` 子命令不可用"))
+            } else if args.len() == 1 && args[0] == "battle" {
+                start_dev_battle(state)
+            } else if args.len() == 2 && args[0] == "battle" && args[1] == "clear" {
+                clear_dev_battle(state)
+            } else {
+                Err(anyhow::anyhow!("用法：dev | dev battle | dev battle clear"))
+            }
+        }
+        "combat" => Ok(combat_text(state)),
+        "fit" => match args.as_slice() {
+            [] => Ok(fit_text(state)),
+            [field, value] => set_battle_fit(state, field, value),
+            _ => Err(anyhow::anyhow!(
+                "用法：fit <weapon|defense|tactic|retreat> <value>"
+            )),
+        },
+        "assign" => match args.as_slice() {
+            [slot, target] => assign_battle_crew(state, slot, target),
+            _ => Err(anyhow::anyhow!(
+                "用法：assign <gunnery|engineering|ewar> <名字|clear>"
+            )),
+        },
+        "retreat" if state.active_battle.is_some() => resolve_battle_command(state, command),
         "new" => {
             *state = new_game();
             save_game(save_path, state)?;
@@ -83,6 +128,14 @@ pub(crate) fn handle_command(
         }
         "status" => Ok(status_text(state)),
         "crew" => Ok(crew_text(state)),
+        "sortie" => match args.as_slice() {
+            [] => Ok(sortie_text(state)),
+            [action] => configure_sortie(state, Some(action), None),
+            [action, target] => configure_sortie(state, Some(action), Some(target)),
+            _ => Err(anyhow::anyhow!(
+                "用法：sortie | sortie add <名字> | sortie remove <名字> | sortie clear | sortie auto"
+            )),
+        },
         "talk" => Ok(talk_text(state, args.first().copied())?),
         "recruits" => {
             if args.len() == 1 && args[0] == "refresh" {
@@ -169,9 +222,11 @@ pub(crate) fn handle_command(
             None => Err(anyhow::anyhow!("用法：buy <crew|ship|fuel|supplies>")),
         },
         "challenge" => {
-            if args.len() < 4 {
+            if args.len() == 1 && args[0] == "pirate" {
+                start_pirate_battle(state)
+            } else if args.len() < 4 {
                 Err(anyhow::anyhow!(
-                    "用法：challenge <pirate|smuggle> <1-3> <1-3> <1-3>"
+                    "用法：challenge pirate 或 challenge smuggle <1-3> <1-3> <1-3>"
                 ))
             } else {
                 let picks: Vec<String> = args[1..].iter().map(|part| (*part).to_string()).collect();

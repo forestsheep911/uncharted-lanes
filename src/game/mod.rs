@@ -1,4 +1,5 @@
 mod balance;
+mod battle;
 mod bootstrap;
 mod challenge;
 mod content;
@@ -23,6 +24,12 @@ pub(crate) use self::balance::{
     mission_loadout_reward_bonus, mission_resource_cost, reputation_rank, research_label,
     research_level, research_summary, research_upgrade_cost,
 };
+#[cfg(test)]
+pub(crate) use self::battle::flagship_battle_unit;
+pub(crate) use self::battle::{
+    advance_battle_realtime, assign_battle_crew, clear_dev_battle, combat_text, fit_text,
+    resolve_battle_command, set_battle_fit, start_dev_battle, start_pirate_battle,
+};
 pub(crate) use self::bootstrap::new_game;
 pub(crate) use self::challenge::play_challenge;
 pub(crate) use self::content::board_unlock_hint;
@@ -33,7 +40,8 @@ use self::content::{
     should_offer_starter_mission, smuggle_challenge_variants, starter_mission,
 };
 pub use self::crew::{
-    crew_text, recruit_candidate, recruits_text, refresh_recruits, talk_text, visit_recruit,
+    configure_sortie, crew_text, recruit_candidate, recruits_text, refresh_recruits, sortie_text,
+    talk_text, visit_recruit,
 };
 pub(crate) use self::economy::{buy_item, repair_ship, train_crew, upgrade_ship};
 pub(crate) use self::history::push_history;
@@ -64,8 +72,8 @@ mod tests {
     use ::time::OffsetDateTime;
 
     use crate::model::{
-        ActivePlan, EventKind, Faction, Loadout, Mission, MissionKind, MissionStatus, PlanKind,
-        ReputationChange,
+        ActivePlan, CrewDiscipline, CrewMember, CrewRarity, EventKind, Faction, Loadout, Mission,
+        MissionKind, MissionStatus, PlanKind, ReputationChange,
     };
 
     #[test]
@@ -216,7 +224,7 @@ mod tests {
             state
                 .missions
                 .iter()
-                .any(|mission| mission.title.contains("新手委托") && mission.risk == 1)
+                .any(|mission| mission.title.contains("起步委托") && mission.risk == 1)
         );
     }
 
@@ -236,7 +244,7 @@ mod tests {
         let mission_id = state.missions[0].id;
         let output = accept_mission(&mut state, mission_id).unwrap();
         assert!(output.contains("自动结算"));
-        assert!(output.contains("已预扣燃料"));
+        assert!(output.contains("已预扣"));
         assert!(output.contains("next"));
     }
 
@@ -378,6 +386,23 @@ mod tests {
     }
 
     #[test]
+    fn offline_patrol_summary_aggregates_reputation_gain() {
+        let mut state = new_game();
+        set_plan(&mut state, "patrol", None).unwrap();
+        let game_now = game_now_ts(&state);
+        if let Some(plan) = state.active_plan.as_mut() {
+            plan.started_at = game_now - 3600;
+            plan.last_processed_at = game_now - 3600;
+            plan.total_ticks = 0;
+        }
+        state.last_exit_at = Some(OffsetDateTime::now_utc().unix_timestamp() - 3600);
+
+        let report = settle_offline_progress(&mut state).unwrap();
+        assert!(report.contains("联邦 +12"));
+        assert!(!report.contains("联邦 +1，联邦 +1"));
+    }
+
+    #[test]
     fn patch_plan_recovers_hull_without_credits() {
         let mut state = new_game();
         state.player.credits = 0;
@@ -432,6 +457,294 @@ mod tests {
         let mut state = new_game();
         set_loadout(&mut state, "combat").unwrap();
         assert!(matches!(state.ship.loadout, Loadout::Combat));
+    }
+
+    #[test]
+    fn combat_text_contains_flagship_and_sample_enemy() {
+        let state = new_game();
+        let panel = combat_text(&state);
+        assert!(panel.contains("== 战斗面板 =="));
+        assert!(panel.contains("旗舰"));
+        assert!(panel.contains("样板敌舰"));
+    }
+
+    #[test]
+    fn combat_loadout_improves_weapon_pressure() {
+        let mut state = new_game();
+        let balanced = flagship_battle_unit(&state);
+        set_loadout(&mut state, "combat").unwrap();
+        let combat = flagship_battle_unit(&state);
+        assert!(combat.weapon_power > balanced.weapon_power);
+        assert!(combat.shield >= balanced.shield);
+    }
+
+    #[test]
+    fn pirate_challenge_starts_battle_state() {
+        let mut state = new_game();
+        let output = start_pirate_battle(&mut state).unwrap();
+        assert!(output.contains("已进入海盗遭遇战"));
+        assert!(state.active_battle.is_some());
+    }
+
+    #[test]
+    fn retreat_clears_active_battle() {
+        let mut state = new_game();
+        start_pirate_battle(&mut state).unwrap();
+        let output = resolve_battle_command(&mut state, "retreat").unwrap();
+        assert!(output.contains("撤退"));
+        assert!(state.active_battle.is_none());
+    }
+
+    #[test]
+    fn dev_battle_starts_without_costs() {
+        let mut state = new_game();
+        state.player.fuel = 0;
+        state.player.supplies = 0;
+        let output = start_dev_battle(&mut state).unwrap();
+        assert!(output.contains("开发模式"));
+        assert!(state.active_battle.is_some());
+        assert_eq!(state.player.fuel, 0);
+        assert_eq!(state.player.supplies, 0);
+    }
+
+    #[test]
+    fn assigning_gunnery_changes_combat_preview() {
+        let mut state = new_game();
+        let before = flagship_battle_unit(&state).weapon_power;
+        assign_battle_crew(&mut state, "gunnery", "Lin").unwrap();
+        let after = flagship_battle_unit(&state).weapon_power;
+        assert!(after > before);
+    }
+
+    #[test]
+    fn fit_weapon_updates_panel_text() {
+        let mut state = new_game();
+        set_battle_fit(&mut state, "weapon", "ion").unwrap();
+        let panel = fit_text(&state);
+        assert!(panel.contains("离子"));
+    }
+
+    #[test]
+    fn combat_text_shows_sortie_synergy_summary() {
+        let state = new_game();
+        let panel = combat_text(&state);
+        assert!(panel.contains("默认出征"));
+        assert!(panel.contains("编制点评"));
+    }
+
+    #[test]
+    fn matching_sortie_roster_improves_flagship_control_stats() {
+        let mut state = new_game();
+        state.player.crew.push(CrewMember {
+            name: "Sera".to_string(),
+            epithet: "回声".to_string(),
+            role: "传感分析员".to_string(),
+            skill: 5,
+            rarity: CrewRarity::Epic,
+            discipline: CrewDiscipline::Ewar,
+            preferred_station: crate::model::CrewStation::Ewar,
+            trait_summary: "强控型电战，能延长干扰和偏转窗口。".to_string(),
+            build_focus: "离子控制、抗能量、节奏压制".to_string(),
+            counters: "激光压盾、慢充能大炮".to_string(),
+            countered_by: "高稳定抗控、快速斩杀".to_string(),
+            weekly_pay: 14,
+            skill_ceiling: 10,
+        });
+        let before = flagship_battle_unit(&state);
+        set_battle_fit(&mut state, "weapon", "ion").unwrap();
+        set_battle_fit(&mut state, "tactic", "disruptive").unwrap();
+        configure_sortie(&mut state, Some("add"), Some("Sera")).unwrap();
+        let after = flagship_battle_unit(&state);
+        assert!(after.sensor > before.sensor || after.ecm > before.ecm);
+    }
+
+    #[test]
+    fn sortie_add_and_remove_updates_default_roster() {
+        let mut state = new_game();
+        let added = configure_sortie(&mut state, Some("add"), Some("Lin")).unwrap_err();
+        assert!(added.to_string().contains("已在默认出征编制中"));
+        let removed = configure_sortie(&mut state, Some("remove"), Some("Lin")).unwrap();
+        assert!(removed.contains("Lin"));
+        assert!(
+            !state
+                .ship
+                .default_sortie_crew
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("Lin"))
+        );
+    }
+
+    #[test]
+    fn sortie_auto_fills_roster_up_to_active_slots() {
+        let mut state = new_game();
+        state.player.crew.push(CrewMember {
+            name: "Qin".to_string(),
+            epithet: "碎星枪手".to_string(),
+            role: "战术炮手".to_string(),
+            skill: 4,
+            rarity: CrewRarity::Rare,
+            discipline: CrewDiscipline::Gunnery,
+            preferred_station: crate::model::CrewStation::Gunnery,
+            trait_summary: "斩杀型火控，擅长把破口放大成致命伤。".to_string(),
+            build_focus: "动能斩杀、破盾后追击、高爆发 build".to_string(),
+            counters: "重甲慢船、护盾已破的目标".to_string(),
+            countered_by: "高规避、强干扰、快攻先手".to_string(),
+            weekly_pay: 10,
+            skill_ceiling: 8,
+        });
+        state.player.crew.push(CrewMember {
+            name: "Ives".to_string(),
+            epithet: "账本".to_string(),
+            role: "货运管事".to_string(),
+            skill: 3,
+            rarity: CrewRarity::Common,
+            discipline: CrewDiscipline::Logistics,
+            preferred_station: crate::model::CrewStation::Logistics,
+            trait_summary: "偏后勤与货运，对经营位更有价值。".to_string(),
+            build_focus: "货运 build、后台收益、长续航".to_string(),
+            counters: "资源焦灼、长线运营".to_string(),
+            countered_by: "短局爆发、正面硬仗".to_string(),
+            weekly_pay: 6,
+            skill_ceiling: 5,
+        });
+        configure_sortie(&mut state, Some("auto"), None).unwrap();
+        assert!(!state.ship.default_sortie_crew.is_empty());
+        assert!(state.ship.default_sortie_crew.len() <= state.ship.active_crew_slots);
+    }
+
+    #[test]
+    fn sortie_auto_prefers_build_matching_specialists() {
+        let mut state = new_game();
+        state.player.crew.push(CrewMember {
+            name: "Sera".to_string(),
+            epithet: "回声".to_string(),
+            role: "传感分析员".to_string(),
+            skill: 5,
+            rarity: CrewRarity::Epic,
+            discipline: CrewDiscipline::Ewar,
+            preferred_station: crate::model::CrewStation::Ewar,
+            trait_summary: "强控型电战，能延长干扰和偏转窗口。".to_string(),
+            build_focus: "离子控制、抗能量、节奏压制".to_string(),
+            counters: "激光压盾、慢充能大炮".to_string(),
+            countered_by: "高稳定抗控、快速斩杀".to_string(),
+            weekly_pay: 14,
+            skill_ceiling: 10,
+        });
+        state.player.crew.push(CrewMember {
+            name: "Ives".to_string(),
+            epithet: "账本".to_string(),
+            role: "货运管事".to_string(),
+            skill: 3,
+            rarity: CrewRarity::Common,
+            discipline: CrewDiscipline::Logistics,
+            preferred_station: crate::model::CrewStation::Logistics,
+            trait_summary: "偏后勤与货运，对经营位更有价值。".to_string(),
+            build_focus: "货运 build、后台收益、长续航".to_string(),
+            counters: "资源焦灼、长线运营".to_string(),
+            countered_by: "短局爆发、正面硬仗".to_string(),
+            weekly_pay: 6,
+            skill_ceiling: 5,
+        });
+        set_battle_fit(&mut state, "weapon", "ion").unwrap();
+        set_battle_fit(&mut state, "tactic", "disruptive").unwrap();
+        set_loadout(&mut state, "combat").unwrap();
+        configure_sortie(&mut state, Some("auto"), None).unwrap();
+        assert!(
+            state
+                .ship
+                .default_sortie_crew
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("Sera"))
+        );
+    }
+
+    #[test]
+    fn qin_gunnery_signature_adds_extra_pressure() {
+        let mut state = new_game();
+        state.player.crew.push(CrewMember {
+            name: "Qin".to_string(),
+            epithet: "碎星枪手".to_string(),
+            role: "战术炮手".to_string(),
+            skill: 4,
+            rarity: CrewRarity::Rare,
+            discipline: CrewDiscipline::Gunnery,
+            preferred_station: crate::model::CrewStation::Gunnery,
+            trait_summary: "斩杀型火控，擅长把破口放大成致命伤。".to_string(),
+            build_focus: "动能斩杀、破盾后追击、高爆发 build".to_string(),
+            counters: "重甲慢船、护盾已破的目标".to_string(),
+            countered_by: "高规避、强干扰、快攻先手".to_string(),
+            weekly_pay: 10,
+            skill_ceiling: 8,
+        });
+        assign_battle_crew(&mut state, "gunnery", "Qin").unwrap();
+        start_dev_battle(&mut state).unwrap();
+        let before = {
+            let battle = state.active_battle.as_ref().unwrap();
+            battle.enemy.shield + battle.enemy.hull
+        };
+        state.active_battle.as_mut().unwrap().last_tick_ms =
+            (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64 - 250;
+        let lines = advance_battle_realtime(&mut state);
+        let after = {
+            let battle = state.active_battle.as_ref().unwrap();
+            battle.enemy.shield + battle.enemy.hull
+        };
+        assert!(lines.iter().any(|line| line.contains("Qin")));
+        assert!(after < before);
+    }
+
+    #[test]
+    fn tao_engineering_signature_heals_hull_every_tick() {
+        let mut state = new_game();
+        assign_battle_crew(&mut state, "engineering", "Tao").unwrap();
+        start_dev_battle(&mut state).unwrap();
+        let battle = state.active_battle.as_mut().unwrap();
+        battle.player.hull = 80;
+        battle.player.shield = 2;
+        battle.player.repair_ticks = 2;
+        let lines = advance_battle_realtime_after_for_test(&mut state, 250);
+        let battle = state.active_battle.as_ref().unwrap();
+        assert!(lines.iter().any(|line| line.contains("Tao")));
+        assert!(battle.player.hull >= 81);
+    }
+
+    #[test]
+    fn nox_disrupt_signature_resets_enemy_charge() {
+        let mut state = new_game();
+        state.player.crew.push(CrewMember {
+            name: "Nox".to_string(),
+            epithet: "三号门".to_string(),
+            role: "黑市谈判手".to_string(),
+            skill: 5,
+            rarity: CrewRarity::Epic,
+            discipline: CrewDiscipline::Ewar,
+            preferred_station: crate::model::CrewStation::Ewar,
+            trait_summary: "节奏型电战，擅长打断敌舰火力循环。".to_string(),
+            build_focus: "节奏打断、导弹反制、控充能流".to_string(),
+            counters: "依赖齐射和充能窗口的 build".to_string(),
+            countered_by: "稳定持续火力、低充能依赖舰".to_string(),
+            weekly_pay: 14,
+            skill_ceiling: 10,
+        });
+        assign_battle_crew(&mut state, "ewar", "Nox").unwrap();
+        start_dev_battle(&mut state).unwrap();
+        let battle = state.active_battle.as_mut().unwrap();
+        let before_charge = battle.enemy.fire_interval_ticks.saturating_sub(1);
+        battle.enemy.weapon_charge_ticks = before_charge;
+        battle.enemy.weapon_type = crate::model::WeaponType::Missile;
+        let lines = advance_battle_realtime_after_for_test(&mut state, 250);
+        let battle = state.active_battle.as_ref().unwrap();
+        assert!(lines.iter().any(|line| line.contains("Nox")));
+        assert!(battle.enemy.weapon_charge_ticks < before_charge);
+    }
+
+    fn advance_battle_realtime_after_for_test(
+        state: &mut crate::model::GameState,
+        delta_ms: i64,
+    ) -> Vec<String> {
+        state.active_battle.as_mut().unwrap().last_tick_ms =
+            (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64 - delta_ms;
+        advance_battle_realtime(state)
     }
 
     #[test]

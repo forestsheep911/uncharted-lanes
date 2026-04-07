@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ActivePlan, CrewMember, FactionContract, FactionReputation, HistoryEvent, Loadout, Mission,
-    RecruitCandidate, ResearchState,
+    ActivePlan, BattleState, CrewMember, FactionContract, FactionReputation, HistoryEvent, Loadout,
+    Mission, RecruitCandidate, ResearchState, ShipCombatSpec,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,6 +20,8 @@ pub struct GameState {
     pub ship: Ship,
     pub reputations: Vec<FactionReputation>,
     pub missions: Vec<Mission>,
+    #[serde(default)]
+    pub active_battle: Option<BattleState>,
     pub active_plan: Option<ActivePlan>,
     pub last_exit_at: Option<i64>,
     pub next_mission_id: u32,
@@ -53,11 +55,19 @@ pub struct Ship {
     pub hull: i32,
     pub max_hull: i32,
     pub cargo_capacity: i32,
+    #[serde(default = "default_crew_capacity")]
+    pub crew_capacity: usize,
+    #[serde(default = "default_active_crew_slots")]
+    pub active_crew_slots: usize,
+    #[serde(default)]
+    pub default_sortie_crew: Vec<String>,
     pub firepower: i32,
     pub engine: i32,
     pub upgrade_tier: u32,
     #[serde(default)]
     pub loadout: Loadout,
+    #[serde(default)]
+    pub combat: ShipCombatSpec,
 }
 
 fn default_fuel() -> i32 {
@@ -74,4 +84,12 @@ fn default_dev_mode() -> bool {
 
 fn default_time_scale() -> u32 {
     3600
+}
+
+fn default_crew_capacity() -> usize {
+    8
+}
+
+fn default_active_crew_slots() -> usize {
+    5
 }

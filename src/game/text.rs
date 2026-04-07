@@ -5,6 +5,35 @@ use crate::model::{GameState, Loadout, Mission, MissionStatus};
 use super::contracts::{contracts_brief_lines, contracts_text};
 
 pub(crate) fn status_text(state: &GameState) -> String {
+    if let Some(battle) = &state.active_battle {
+        return [
+            "== 当前状态 ==",
+            "你正在战斗中。",
+            &format!(
+                "{} | 回合 {} | 敌方意图 {}",
+                battle.kind.label(),
+                battle.turn,
+                battle.enemy_intent.label()
+            ),
+            &format!(
+                "我方：Hull {}/{} | Shield {}/{}",
+                battle.player.hull,
+                battle.player.max_hull,
+                battle.player.shield,
+                battle.player.max_shield
+            ),
+            &format!(
+                "敌方：Hull {}/{} | Shield {}/{}",
+                battle.enemy.hull,
+                battle.enemy.max_hull,
+                battle.enemy.shield,
+                battle.enemy.max_shield
+            ),
+            "战斗正在自动演算，战中只保留 `retreat` 作为手动止损。",
+        ]
+        .join("\n");
+    }
+
     let plan = match &state.active_plan {
         Some(plan) => format!(
             "{}，{}，累计 {}，下一次结算 {} 后",
@@ -41,12 +70,14 @@ pub(crate) fn status_text(state: &GameState) -> String {
             super::max_supplies(state)
         ),
         format!(
-            "飞船：{} ({}) | 耐久 {}/{} | 货仓 {} | 火力 {} | 引擎 {} | 升级 T{} | 配置 {}",
+            "飞船：{} ({}) | 耐久 {}/{} | 货仓 {} | 编制 {} / 出征位 {} | 火力 {} | 引擎 {} | 升级 T{} | 配置 {}",
             state.ship.name,
             state.ship.model,
             state.ship.hull,
             state.ship.max_hull,
             state.ship.cargo_capacity,
+            state.ship.crew_capacity,
+            state.ship.active_crew_slots,
             state.ship.firepower,
             state.ship.engine,
             state.ship.upgrade_tier,
@@ -54,7 +85,22 @@ pub(crate) fn status_text(state: &GameState) -> String {
         ),
         format!("船员：{}", state.player.crew.len()),
         format!("船员总技能：{}", super::crew_total_skill(state)),
+        format!(
+            "默认出征：{}",
+            if state.ship.default_sortie_crew.is_empty() {
+                "未配置".to_string()
+            } else {
+                state.ship.default_sortie_crew.join(" / ")
+            }
+        ),
         format!("研发：{}", super::research_summary(state)),
+        format!(
+            "战斗配置：{} / {} / {} / 撤退 {}%",
+            state.ship.combat.weapon_type.label(),
+            state.ship.combat.defense_profile.label(),
+            state.ship.combat.tactic.label(),
+            state.ship.combat.retreat_threshold
+        ),
         format!("任务板等级：{}", super::mission_board_tier(state)),
         format!("挂机计划：{}", plan),
         format!(
@@ -147,26 +193,40 @@ pub(crate) fn dev_panel_text(state: &GameState) -> String {
         }
     }
 
+    if state.dev_mode {
+        lines.push(
+            "开发快捷：`dev battle` 直接进入战斗，`dev battle clear` 强制退出战斗".to_string(),
+        );
+    }
+
     lines.join("\n")
 }
 
 pub(crate) fn quickstart_text() -> String {
     [
         "== 新手引导 ==",
-        "1. 先输入 `next`，看系统按你当前局面推荐做什么。",
-        "2. 输入 `missions` 查看任务板，先接一单低风险任务。",
+        "这里不是谁的领地，你也没什么稳固靠山。先活下来，再谈扩张。",
+        "1. 先输入 `next`，看当前局面下最稳的一步是什么。",
+        "2. 输入 `missions` 查看任务板，先接一单低风险活，把现金流跑起来。",
         "3. 输入 `accept <id>` 接任务，资源会立刻扣除，任务到时自动结算。",
-        "4. 如果资金、燃料、补给或船体吃紧，可先启动对应后台恢复工种慢慢回升。",
-        "5. 赚到第一笔钱后，优先尝试 `upgrade`、`buy crew` 或 `train` 提升能力。",
-        "6. 后台工作用 `plan trade`、`plan salvage`、`plan training`，或恢复型工种启动，系统会按时间片持续结算。",
-        "7. 有余钱后试试 `research propulsion` 或 `research tactics`，先把基础研发铺起来。",
-        "8. 想冲高收益时，用 `challenge pirate 1 2 1` 或 `challenge smuggle 2 1 2` 体验主动挑战。",
+        "4. 如果资金、燃料、补给或船体吃紧，可先启动恢复型后台工种，别硬撑。",
+        "5. 赚到第一笔钱后，优先尝试 `upgrade`、`buy crew` 或 `train`，让这条船更像一支队伍。",
+        "6. 后台工作用 `plan trade`、`plan salvage`、`plan training`，系统会按时间片持续结算。",
+        "7. 有余钱后试试 `research propulsion` 或 `research tactics`，先把长期本事铺起来。",
+        "8. 想冲高收益时，用 `challenge pirate 1 2 1` 或 `challenge smuggle 2 1 2` 主动出手。",
+        "9. 现在也可以输入 `challenge pirate` 进入战斗界面，打一场短促的边境遭遇战。",
     ]
     .join("\n")
 }
 
 pub(crate) fn next_step_text(state: &GameState) -> String {
     let mut lines = vec!["== 当前建议 ==".to_string()];
+
+    if state.active_battle.is_some() {
+        lines.push("你正在战斗中，先把这场交火处理完。".to_string());
+        lines.push("战斗会持续自动输出。可执行：`retreat` 立即止损。".to_string());
+        return lines.join("\n");
+    }
 
     if state.ship.hull < state.ship.max_hull / 2 && state.player.credits >= 20 {
         lines.push("飞船耐久偏低，建议先输入 `repair`，避免后续任务亏损扩大。".to_string());
@@ -199,7 +259,7 @@ pub(crate) fn next_step_text(state: &GameState) -> String {
         })
         .collect();
     if !accepted.is_empty() {
-        lines.push("你手上有前台任务，先把这一单处理完会更稳。".to_string());
+        lines.push("你手上已经有活，先把这单平稳做完比四处撒网更稳。".to_string());
         for mission in accepted {
             lines.push(format!(
                 "[{}] {} 仍在执行中，剩余 {}。",
@@ -237,7 +297,7 @@ pub(crate) fn next_step_text(state: &GameState) -> String {
         .collect();
     if !available.is_empty() {
         let mission = available[0];
-        lines.push("当前最稳的是先接一单任务，跑通一轮现金流。".to_string());
+        lines.push("当前最稳的是先接一单任务，把这条船的下一口气续上。".to_string());
         lines.push(format!(
             "可执行：`accept {}` 接取 [{}] {}",
             mission.id,
@@ -248,7 +308,7 @@ pub(crate) fn next_step_text(state: &GameState) -> String {
         return lines.join("\n");
     }
 
-    lines.push("如果暂时没有明确目标，先跑一轮基础经营最稳。".to_string());
+    lines.push("如果暂时没有明确目标，先跑一轮基础经营，别让船闲在港里吃灰。".to_string());
     lines.push(
         "可执行：`missions` 看任务，`contracts` 看势力偏好，或启动 `plan trade`。".to_string(),
     );
@@ -260,6 +320,7 @@ pub(crate) fn research_text(state: &GameState) -> String {
     let mut lines = vec![
         "== 舰队研发 ==".to_string(),
         format!("当前研发：{}", super::research_summary(state)),
+        "这些不是学院派研究，而是你这条船在边境混久了之后攒下来的实用本事。".to_string(),
         "propulsion  推进技术：降低多数行动的燃料消耗".to_string(),
         "logistics   后勤技术：降低补给消耗，并小幅提高货运类收益".to_string(),
         "tactics     战术技术：提高训练成效，并强化高风险行动把握".to_string(),
@@ -400,7 +461,7 @@ pub(crate) fn shop_text() -> String {
         "repair            维修飞船，价格取决于损伤",
         "upgrade           提升飞船等级，增强货仓/火力/引擎",
         "loadout <type>    切换出航配置: balanced / combat / cargo",
-        "buy crew          招募一名普通船员，花费 90 cr",
+        "buy crew          临时招一名普通船员，花费 90 cr",
         "buy ship          更换为 Sparrow Mk2，花费 420 cr",
         "train             花费 60 cr 训练现有船员",
         "buy fuel          购买 6 单位燃料，花费 30 cr",
@@ -417,8 +478,19 @@ pub(crate) fn help_text() -> String {
         "next                      查看当前局面下推荐做什么",
         "status                    查看当前状态",
         "dev                       查看开发模式调试面板",
+        "dev battle                开发模式：直接进入战斗态",
+        "dev battle clear          开发模式：强制清除战斗态",
+        "combat                    查看旗舰战斗面板",
+        "fit                       查看当前战斗配置",
+        "fit <field> <value>       调整武器/防御/战术/撤退阈值",
+        "assign <slot> <name>      指派火控/工程/电子战岗位",
+        "retreat                   战斗中：立即撤退",
         "missions                  查看可接任务",
         "crew                      查看船员详情",
+        "sortie                    查看默认出征编制",
+        "sortie add <名字>         加入默认出征编制",
+        "sortie remove <名字>      移出默认出征编制",
+        "sortie auto               按岗位自动编组默认出征编制",
         "talk <名字|all>           与船员对话",
         "recruits [refresh]        查看或刷新人才线索",
         "visit <id|all>            拜访候选人才",
@@ -440,14 +512,14 @@ pub(crate) fn help_text() -> String {
         "upgrade                   升级飞船",
         "train                     花费 60 cr 训练现有船员",
         "buy <crew|ship|fuel|supplies> 购买项目",
-        "challenge pirate 1 2 1    清剿海盗挑战",
+        "challenge pirate          进入海盗遭遇战",
         "challenge smuggle 2 1 2   黑市走私挑战",
         "new                       重新开始新游戏并覆盖当前进度",
         "save                      手动保存",
         "restart                   保存并重启当前游戏进程",
         "exit                      保存并退出",
         "",
-        "推荐上手顺序：guide -> missions -> accept <id> -> 等待自动结算 -> train -> research propulsion -> upgrade -> plan trade",
+        "推荐上手顺序：guide -> missions -> accept <id> -> recruits -> recruit <id> -> challenge pirate -> train -> research propulsion -> upgrade -> plan trade",
     ]
     .join("\n")
 }

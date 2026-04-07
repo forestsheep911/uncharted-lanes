@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use crate::model::{CrewMember, EventKind, GameState};
+use crate::model::{CrewDiscipline, CrewMember, CrewRarity, CrewStation, EventKind, GameState};
 
 pub(crate) fn repair_ship(state: &mut GameState) -> Result<String> {
     let missing = state.ship.max_hull - state.ship.hull;
@@ -94,8 +94,18 @@ pub(crate) fn buy_item(state: &mut GameState, item: &str) -> Result<String> {
             state.player.credits -= 90;
             state.player.crew.push(CrewMember {
                 name: format!("Crew-{}", state.player.crew.len() + 1),
+                epithet: "补员".to_string(),
                 role: "通用船员".to_string(),
                 skill: 1,
+                rarity: CrewRarity::Common,
+                discipline: CrewDiscipline::Generalist,
+                preferred_station: CrewStation::Flexible,
+                trait_summary: "能补齐基础岗位，但没有鲜明专精。".to_string(),
+                build_focus: "过渡编制、低成本补槽".to_string(),
+                counters: "无明显克制".to_string(),
+                countered_by: "高强度专精对局".to_string(),
+                weekly_pay: 5,
+                skill_ceiling: 4,
             });
             super::push_history(
                 state,
@@ -119,6 +129,14 @@ pub(crate) fn buy_item(state: &mut GameState, item: &str) -> Result<String> {
             state.ship.max_hull = 140;
             state.ship.hull = 140;
             state.ship.cargo_capacity = 32;
+            state.ship.crew_capacity = 10;
+            state.ship.active_crew_slots = 6;
+            if state.ship.default_sortie_crew.len() > state.ship.active_crew_slots {
+                state
+                    .ship
+                    .default_sortie_crew
+                    .truncate(state.ship.active_crew_slots);
+            }
             state.ship.firepower = 12;
             state.ship.engine = 10;
             state.ship.upgrade_tier = state.ship.upgrade_tier.max(2);

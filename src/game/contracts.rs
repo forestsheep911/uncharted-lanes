@@ -9,7 +9,10 @@ pub fn ensure_contracts(state: &mut GameState) {
 }
 
 pub fn contracts_text(state: &GameState) -> String {
-    let mut lines = vec!["== 势力委托 ==".to_string()];
+    let mut lines = vec![
+        "== 势力委托 ==".to_string(),
+        "这些不是长期雇佣，更像各方在试探你这条船值不值得信。".to_string(),
+    ];
     for contract in &state.contracts {
         lines.push(format!(
             "{}：偏好 {} | 额外奖金 {} cr | 额外声望 +{} | {}",
@@ -67,13 +70,13 @@ fn generate_contract(faction: Faction) -> FactionContract {
                 MissionKind::Patrol,
                 26,
                 1,
-                "联邦需要稳定边境秩序，偏好执行巡逻与护航风格的委托。",
+                "联邦想把外环秩序往回拽，最近更愿意为巡逻和护航买单。",
             ),
             (
                 MissionKind::PirateHunt,
                 34,
                 2,
-                "联邦正在追加剿匪预算，清剿海盗会得到额外结算。",
+                "联邦追加了剿匪预算，只要能把海盗压下去，结算会更痛快。",
             ),
         ][..],
         Faction::TradeUnion => &[
@@ -81,13 +84,13 @@ fn generate_contract(faction: Faction) -> FactionContract {
                 MissionKind::Transport,
                 24,
                 1,
-                "商盟急着疏通货流，运输任务会给更高回扣。",
+                "商盟正在抢通几条卡住的货流线，运输单会给更高回扣。",
             ),
             (
                 MissionKind::Procurement,
                 20,
                 1,
-                "商盟在补库存，采买交付类工作更受欢迎。",
+                "商盟几座仓都在补库存，采买交付类工作更受欢迎。",
             ),
         ][..],
         Faction::FringeStation => &[
@@ -95,13 +98,13 @@ fn generate_contract(faction: Faction) -> FactionContract {
                 MissionKind::Procurement,
                 28,
                 2,
-                "边境站缺关键零件，采买类任务的优先级很高。",
+                "边境站缺的是能让日子继续转下去的关键零件，采买单优先级很高。",
             ),
             (
                 MissionKind::Transport,
                 18,
                 1,
-                "边境站正在补民生物资，短途运输任务容易拿到好评。",
+                "边境站最近在补民生物资，短途运输活更容易拿到好评。",
             ),
         ][..],
         Faction::BlackMarket => &[
@@ -109,13 +112,13 @@ fn generate_contract(faction: Faction) -> FactionContract {
                 MissionKind::Transport,
                 30,
                 1,
-                "黑市在找靠得住的暗线运输人，运输单的抽成更高。",
+                "黑市在找靠得住的暗线运输人，运输单给的抽成更高。",
             ),
             (
                 MissionKind::PirateHunt,
                 22,
                 1,
-                "黑市也会借刀杀人，替他们清掉不听话的海盗同样有赏。",
+                "黑市也会借刀杀人，替他们清掉不听话的人同样有赏。",
             ),
         ][..],
     };

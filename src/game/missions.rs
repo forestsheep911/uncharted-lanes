@@ -97,7 +97,7 @@ pub(crate) fn accept_mission(state: &mut GameState, mission_id: u32) -> Result<S
     state.missions[index].status = MissionStatus::Accepted;
     state.missions[index].accepted_at = Some(current_game_time);
     Ok(format!(
-        "已接受任务 #{}：{}\n已预扣燃料 {} / 补给 {}，预计耗时 {}。任务完成后会自动结算，或输入 `next` 查看当前推荐。",
+        "已接下任务 #{}：{}\n燃料 {} / 补给 {} 已预扣，预计耗时 {}。这趟活会在到时后自动结算，或输入 `next` 看接下来该怎么走。",
         mission.id,
         mission.title,
         fuel_cost,
@@ -218,7 +218,7 @@ pub(crate) fn resolve_mission(state: &mut GameState, index: usize) -> String {
             rep_changes,
         );
         format!(
-            "任务自动完成：{}，获得 {} cr，{} 声望 +2。出发时已消耗燃料 {} / 补给 {}。{}",
+            "任务自动完成：{}，入账 {} cr，{} 声望 +2。出发时已消耗燃料 {} / 补给 {}。{}",
             mission.title,
             final_reward + contract_bonus,
             mission.faction.label(),
@@ -248,7 +248,7 @@ pub(crate) fn resolve_mission(state: &mut GameState, index: usize) -> String {
             rep_changes,
         );
         format!(
-            "任务自动失败：{}，船体受损 {}，额外损失 {} cr。出发时已消耗燃料 {} / 补给 {}。",
+            "任务自动失败：{}，船体受损 {}，额外损失 {} cr。出发时已消耗燃料 {} / 补给 {}，这趟等于白跑。",
             mission.title, damage, repair_loss, fuel_cost, supplies_cost
         )
     };

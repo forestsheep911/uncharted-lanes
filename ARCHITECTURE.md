@@ -1,4 +1,4 @@
-# Architecture
+# 无主航道 Architecture
 
 这份文档描述当前代码结构、模块职责和协作边界。目标不是追求“完美分层”，而是让多人并行修改时尽量少撞文件、少出现跨层耦合、少产生难合并的改动。
 
@@ -24,7 +24,7 @@
 - `storage/`
   持久化层。负责存档读写、备份、恢复。
 
-入口文件只有 [main.rs](C:/Users/fores/dev/games/mud-space-captain/src/main.rs)，它只负责启动应用。
+入口文件只有 [main.rs](src/main.rs)，它只负责启动应用。
 
 ## 依赖方向
 
@@ -46,11 +46,11 @@
 
 ### `app/`
 
-- [app/mod.rs](C:/Users/fores/dev/games/mud-space-captain/src/app/mod.rs)
+- [app/mod.rs](src/app/mod.rs)
   应用入口、终端生命周期、事件循环、会话日志。
-- [app/commands.rs](C:/Users/fores/dev/games/mud-space-captain/src/app/commands.rs)
+- [app/commands.rs](src/app/commands.rs)
   命令解析和命令到游戏 API 的映射。
-- [app/ui.rs](C:/Users/fores/dev/games/mud-space-captain/src/app/ui.rs)
+- [app/ui.rs](src/app/ui.rs)
   ratatui 视图和 HUD 渲染。
 
 适合放在这里的改动：
@@ -70,35 +70,35 @@
 
 `game/` 是玩法层，但内部继续按职责细分。
 
-- [game/bootstrap.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/bootstrap.rs)
+- [game/bootstrap.rs](src/game/bootstrap.rs)
   新游戏初始状态。
-- [game/balance.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/balance.rs)
+- [game/balance.rs](src/game/balance.rs)
   平衡参数、收益公式、资源上限、研究折扣、成长建议。
-- [game/content.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/content.rs)
+- [game/content.rs](src/game/content.rs)
   任务池、挑战场景、内容模板、内容生成。
-- [game/text.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/text.rs)
+- [game/text.rs](src/game/text.rs)
   面向玩家的文本输出。
-- [game/time.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/time.rs)
+- [game/time.rs](src/game/time.rs)
   虚拟时钟、tick、离线推进、时间格式。
-- [game/missions.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/missions.rs)
+- [game/missions.rs](src/game/missions.rs)
   任务板刷新、接取、自动结算、任务推进。
-- [game/plans.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/plans.rs)
+- [game/plans.rs](src/game/plans.rs)
   后台计划启动/停止、持续结算。
-- [game/economy.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/economy.rs)
+- [game/economy.rs](src/game/economy.rs)
   商店、维修、训练、买船、资源购买。
-- [game/progression.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/progression.rs)
+- [game/progression.rs](src/game/progression.rs)
   研发升级、势力委托刷新。
-- [game/challenge.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/challenge.rs)
+- [game/challenge.rs](src/game/challenge.rs)
   主动挑战玩法。
-- [game/crew.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/crew.rs)
+- [game/crew.rs](src/game/crew.rs)
   船员对话、候选人才、招募。
-- [game/contracts.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/contracts.rs)
+- [game/contracts.rs](src/game/contracts.rs)
   势力委托内容和匹配逻辑。
-- [game/report.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/report.rs)
+- [game/report.rs](src/game/report.rs)
   周报和势力简报。
-- [game/history.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/history.rs)
+- [game/history.rs](src/game/history.rs)
   历史事件写入。
-- [game/mod.rs](C:/Users/fores/dev/games/mud-space-captain/src/game/mod.rs)
+- [game/mod.rs](src/game/mod.rs)
   游戏层统一导出和模块组织。
 
 经验规则：
@@ -113,19 +113,19 @@
 
 `model/` 只负责数据定义，不负责业务规则。
 
-- [model/state.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/state.rs)
+- [model/state.rs](src/model/state.rs)
   `GameState`、`Player`、`Ship`
-- [model/mission.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/mission.rs)
+- [model/mission.rs](src/model/mission.rs)
   任务类型和状态
-- [model/crew.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/crew.rs)
+- [model/crew.rs](src/model/crew.rs)
   船员和招募候选
-- [model/faction.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/faction.rs)
+- [model/faction.rs](src/model/faction.rs)
   势力、声望、委托
-- [model/history.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/history.rs)
+- [model/history.rs](src/model/history.rs)
   历史事件
-- [model/progression.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/progression.rs)
+- [model/progression.rs](src/model/progression.rs)
   研究、挂机计划、出航配置
-- [model/mod.rs](C:/Users/fores/dev/games/mud-space-captain/src/model/mod.rs)
+- [model/mod.rs](src/model/mod.rs)
   统一导出
 
 约束：
@@ -136,13 +136,13 @@
 
 ### `storage/`
 
-- [storage/paths.rs](C:/Users/fores/dev/games/mud-space-captain/src/storage/paths.rs)
+- [storage/paths.rs](src/storage/paths.rs)
   主存档、备份、临时文件路径规则。
-- [storage/load.rs](C:/Users/fores/dev/games/mud-space-captain/src/storage/load.rs)
+- [storage/load.rs](src/storage/load.rs)
   主存档读取、备份回退、版本校验。
-- [storage/save.rs](C:/Users/fores/dev/games/mud-space-captain/src/storage/save.rs)
+- [storage/save.rs](src/storage/save.rs)
   保存、替换、是否刷新备份。
-- [storage/mod.rs](C:/Users/fores/dev/games/mud-space-captain/src/storage/mod.rs)
+- [storage/mod.rs](src/storage/mod.rs)
   统一导出和存档测试。
 
 这里适合做的事：

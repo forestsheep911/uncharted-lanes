@@ -11,16 +11,19 @@ use crossterm::cursor::{MoveTo, Show};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use time::OffsetDateTime;
 
-use self::commands::{CommandFlow, PostAction, complete_input, handle_command, suggestion_text};
+use self::commands::{
+    CommandFlow, PostAction, command_completions, complete_input, handle_command, suggestion_text,
+};
 use self::ui::render_screen;
 use crate::game::{
-    advance_time_quiet, ensure_runtime_content, new_game, quickstart_text, settle_offline_progress,
+    advance_battle_realtime, advance_time_quiet, ensure_runtime_content, new_game, quickstart_text,
+    settle_offline_progress,
 };
 use crate::model::GameState;
 use crate::storage::{SAVE_PATH, load_game, restore_primary_save, save_game};
@@ -33,6 +36,12 @@ struct InputState {
     history: Vec<String>,
     history_index: Option<usize>,
     draft: String,
+    completion: Option<CompletionState>,
+}
+
+struct CompletionState {
+    matches: Vec<&'static str>,
+    index: usize,
 }
 
 pub fn run() -> Result<()> {
@@ -116,6 +125,9 @@ pub fn run() -> Result<()> {
                         }
 
                         input.commit_history(trimmed);
+                        for update in advance_battle_realtime(&mut state) {
+                            push_log_entry(&mut session_log, "战斗", update);
+                        }
                         for update in advance_time_quiet(&mut state) {
                             push_log_entry(&mut session_log, "时间推进", update);
                         }
@@ -151,10 +163,7 @@ pub fn run() -> Result<()> {
                         input.history_down();
                     }
                     KeyCode::Tab => {
-                        if let Some(completed) = complete_input(&input.buffer) {
-                            input.buffer = completed;
-                            input.reset_navigation();
-                        }
+                        input.tab_complete();
                     }
                     KeyCode::Char(ch)
                         if !key.modifiers.contains(KeyModifiers::CONTROL)
@@ -178,12 +187,17 @@ pub fn run() -> Result<()> {
             )?;
         } else {
             let had_live_hud = has_live_hud(&state);
+            let battle_updates = advance_battle_realtime(&mut state);
             let updates = advance_time_quiet(&mut state);
+            let has_battle_updates = !battle_updates.is_empty();
             let has_updates = !updates.is_empty();
+            for update in battle_updates {
+                push_log_entry(&mut session_log, "战斗", update);
+            }
             for update in updates {
                 push_log_entry(&mut session_log, "时间推进", update);
             }
-            if had_live_hud || has_updates {
+            if had_live_hud || has_updates || has_battle_updates {
                 render_screen(
                     terminal_guard.terminal_mut(),
                     &state,
@@ -214,6 +228,7 @@ impl InputState {
     fn reset_navigation(&mut self) {
         self.history_index = None;
         self.draft = self.buffer.clone();
+        self.completion = None;
     }
 
     fn commit_history(&mut self, entry: &str) {
@@ -256,6 +271,83 @@ impl InputState {
             self.buffer = self.draft.clone();
         }
     }
+
+    fn tab_complete(&mut self) {
+        if let Some(completion) = self.completion.as_mut() {
+            if self.buffer == completion.matches[completion.index] {
+                completion.index = (completion.index + 1) % completion.matches.len();
+                self.buffer = completion.matches[completion.index].to_string();
+                self.history_index = None;
+                self.draft = self.buffer.clone();
+                return;
+            }
+        }
+
+        if let Some(completed) = complete_input(&self.buffer) {
+            self.buffer = completed;
+            self.history_index = None;
+            self.draft = self.buffer.clone();
+            self.completion = None;
+            return;
+        }
+
+        let trimmed = self.buffer.trim_start();
+        if trimmed.is_empty() || trimmed.contains(' ') {
+            return;
+        }
+
+        let matches = command_completions(trimmed);
+        if matches.len() <= 1 {
+            self.completion = None;
+            return;
+        }
+
+        self.completion = Some(CompletionState { matches, index: 0 });
+
+        if let Some(completion) = self.completion.as_ref() {
+            self.buffer = completion.matches[completion.index].to_string();
+            self.history_index = None;
+            self.draft = self.buffer.clone();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::InputState;
+
+    #[test]
+    fn tab_cycles_through_ambiguous_command_matches() {
+        let mut input = InputState {
+            buffer: "ne".to_string(),
+            ..Default::default()
+        };
+
+        input.tab_complete();
+        assert_eq!(input.buffer, "next");
+
+        input.tab_complete();
+        assert_eq!(input.buffer, "new");
+
+        input.tab_complete();
+        assert_eq!(input.buffer, "next");
+    }
+
+    #[test]
+    fn editing_input_clears_tab_cycle_state() {
+        let mut input = InputState {
+            buffer: "ne".to_string(),
+            ..Default::default()
+        };
+
+        input.tab_complete();
+        assert_eq!(input.buffer, "next");
+
+        input.buffer.push('x');
+        input.reset_navigation();
+
+        assert!(input.completion.is_none());
+    }
 }
 
 struct TerminalGuard {
@@ -285,6 +377,7 @@ impl Drop for TerminalGuard {
         let _ = execute!(
             self.terminal.backend_mut(),
             LeaveAlternateScreen,
+            Clear(ClearType::All),
             Show,
             MoveTo(0, 0)
         );
@@ -293,14 +386,40 @@ impl Drop for TerminalGuard {
 }
 
 fn restart_current_process() -> Result<()> {
-    let exe = std::env::current_exe()?;
     let current_dir = std::env::current_dir()?;
+    if current_dir.join("Cargo.toml").exists() && can_spawn_command("cargo", &["--version"]) {
+        spawn_cargo_restart(&current_dir)?;
+        return Ok(());
+    }
+
+    let exe = std::env::current_exe()?;
     Command::new(exe).current_dir(current_dir).spawn()?;
     Ok(())
 }
 
+fn spawn_cargo_restart(current_dir: &Path) -> Result<()> {
+    let escaped_dir = current_dir.display().to_string().replace('\'', "''");
+    let command = format!(
+        "Start-Process powershell -ArgumentList '-NoLogo','-NoProfile','-Command','Start-Sleep -Milliseconds 1200; Set-Location ''{escaped_dir}''; cargo run'"
+    );
+    Command::new("powershell")
+        .args(["-NoLogo", "-NoProfile", "-Command", &command])
+        .current_dir(current_dir)
+        .spawn()?;
+    Ok(())
+}
+
+fn can_spawn_command(program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
 fn has_live_hud(state: &GameState) -> bool {
-    state.active_plan.is_some()
+    state.active_battle.is_some()
+        || state.active_plan.is_some()
         || state.missions.iter().any(|mission| {
             matches!(
                 mission.status,
