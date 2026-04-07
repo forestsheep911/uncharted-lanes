@@ -398,15 +398,7 @@ fn restart_current_process() -> Result<()> {
 }
 
 fn spawn_cargo_restart(current_dir: &Path) -> Result<()> {
-    let escaped_dir = current_dir.display().to_string().replace('\'', "''");
-    let command = format!(
-        "Start-Process powershell -ArgumentList '-NoLogo','-NoProfile','-Command','Start-Sleep -Milliseconds 1200; Set-Location ''{escaped_dir}''; cargo run'"
-    );
-    Command::new("powershell")
-        .args(["-NoLogo", "-NoProfile", "-Command", &command])
-        .current_dir(current_dir)
-        .spawn()?;
-    Ok(())
+    spawn_cargo_restart_impl(current_dir)
 }
 
 fn can_spawn_command(program: &str, args: &[&str]) -> bool {
@@ -415,6 +407,47 @@ fn can_spawn_command(program: &str, args: &[&str]) -> bool {
         .output()
         .map(|output| output.status.success())
         .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_cargo_restart_impl(current_dir: &Path) -> Result<()> {
+    let command = "Start-Sleep -Milliseconds 1200; cargo run";
+    if std::env::var_os("WT_SESSION").is_some() && can_spawn_command("wt", &["--version"]) {
+        Command::new("wt")
+            .args(["-w", "0", "new-tab", "-d"])
+            .arg(current_dir)
+            .args(["pwsh", "-NoLogo", "-NoExit", "-Command", command])
+            .spawn()?;
+        return Ok(());
+    }
+
+    let shell = if can_spawn_command("pwsh", &["-NoLogo", "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]) {
+        "pwsh"
+    } else {
+        "powershell"
+    };
+
+    Command::new(shell)
+        .args(["-NoLogo", "-NoProfile", "-Command", command])
+        .current_dir(current_dir)
+        .spawn()?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn spawn_cargo_restart_impl(current_dir: &Path) -> Result<()> {
+    Command::new("sh")
+        .args(["-lc", "sleep 1.2; cargo run"])
+        .current_dir(current_dir)
+        .spawn()?;
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "windows", unix)))]
+fn spawn_cargo_restart_impl(current_dir: &Path) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    Command::new(exe).current_dir(current_dir).spawn()?;
+    Ok(())
 }
 
 fn has_live_hud(state: &GameState) -> bool {

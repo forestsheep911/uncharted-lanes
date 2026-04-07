@@ -44,10 +44,45 @@ cargo run
 .\run.ps1
 ```
 
+`restart` 命令现在会按平台选择重启方式：
+
+- 开发环境下优先重新执行 `cargo run`
+- Windows 使用 PowerShell
+- Linux / macOS 使用 `sh`
+- 打包后的独立二进制会直接重启自身
+
 程序启动后会进入 REPL。输入：
 
 - `guide` 查看推荐上手流程
 - `help` 查看完整命令
+
+## 构建与发布
+
+本地构建 release 版：
+
+```powershell
+cargo build --release
+```
+
+仓库内已提供 GitHub Actions：
+
+- `CI`：在 Windows、Ubuntu、macOS 上执行 `cargo test --locked`
+- `Release`：当推送 `v*` 标签时，自动构建四个平台的 release 二进制，生成 `SHA256SUMS.txt`，并上传到 GitHub Releases
+
+发布流程示例：
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+当前 release 产物会包含：
+
+- Windows：`uncharted-lanes-vX.Y.Z-x86_64-pc-windows-msvc.zip`
+- Linux：`uncharted-lanes-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz`
+- macOS (Intel)：`uncharted-lanes-vX.Y.Z-x86_64-apple-darwin.tar.gz`
+- macOS (Apple Silicon)：`uncharted-lanes-vX.Y.Z-aarch64-apple-darwin.tar.gz`
+- 校验文件：`SHA256SUMS.txt`
 
 ## 推荐试玩路径
 
